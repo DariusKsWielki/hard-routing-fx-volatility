@@ -193,6 +193,21 @@ def build_supplement(v3, v5_docx, out):
              note="Note: Seed-averaged forecasts over the three walk-forward windows; Newey–West standard errors with 48 "
                   "lags; Wald test of the joint hypothesis a = 0, b = 1. Mean error: average of target minus forecast, in "
                   "standard deviations of the training target.")
+    SD.caption("Table", "24-hour target: learned routing versus random routing with the same Transformer share "
+                        "(confirmatory seeds 3–5).")
+    rows = []
+    for a in ASSETS:
+        q = V.pd.read_csv(ROOT / C.asset_paths(a)[1] / "extended" / "D_random_router.csv").set_index("target").loc["rv24"]
+        rows.append([PAIR[a], num(q.MSE_hybrid), num(q.MSE_random_mean), f"{num(q.MSE_random_q05)}–{num(q.MSE_random_q95)}",
+                     pct(100 * (q.MSE_hybrid / q.MSE_random_mean - 1)), f"{q.p_perm:.3f}",
+                     pct(100 * (q.MSE_anti_router / q.MSE_hybrid - 1))])
+    SD.table(["Pair", "MSE hybrid", "MSE random (mean)", "Random 5–95%", "Hybrid vs random", "p (permutation)",
+              "Anti-router vs hybrid"], rows, [1000, 1200, 1400, 1700, 1300, 1300, 1500], size=16,
+             note=f"Note: Random routing sends each input to the Transformer branch of the trained hybrid with a "
+                  f"probability equal to the share chosen by its router, and otherwise to its Mamba branch (separately "
+                  f"for each seed; {C.N_RANDOM_DRAWS} random assignments). p = (k + 1)/({C.N_RANDOM_DRAWS} + 1), k being "
+                  f"the number of random assignments with an MSE not above that of the learned router. Anti-router: every "
+                  f"routing decision reversed.")
     SD.figure(RES / "figures_v2" / "FigB_cross_market.png",
               "Relative MSE differences behind H1–H3 and against the static hybrid on the four markets (both targets).",
               note="Note: Negative values mean that the first model of the pair is more accurate.")
@@ -400,6 +415,7 @@ def build(v3, out):
     D.para("^2^ Department of Probabilistic Methods, Institute of Econometrics, Collegium of Economic Analysis, "
            "SGH Warsaw School of Economics, Warsaw, Poland", "center", size=20)
     D.para("* Corresponding author: darek.kesicki@gmail.com", "center", size=20)
+    D.para("Running title: Hard routing for FX volatility", "center", size=20)
 
     # ================================================================ abstract
     D.h1("Abstract")
@@ -728,8 +744,9 @@ def build(v3, out):
         f"every input, raised the MSE on every market (by {rng(anti, 1)}%). Which inputs go to which expert mattered "
         f"much less: a random assignment with the same Transformer share was not significantly less accurate on "
         f"{WORDS[n_mkt - len(rr_sig)]} markets"
-        + (f"; the exception was {plist(rr_sig)} (permutation p = "
-           f"{', '.join(f'{rr[a].p_perm:.3f}' for a in rr_sig)})" if rr_sig else "")
+        + (f"; on {plist(rr_sig)} the permutation p-value was "
+           f"{', '.join(f'{rr[a].p_perm:.3f}' for a in rr_sig)}, at the boundary of significance" if rr_sig else "")
+        + " (Table S17)"
         + ". At this horizon the value of the router therefore lies in the allocation it chooses, not in a per-input "
         f"selection.")
     D.figure(RES / "figures_v2" / "FigA_router_usage.png",
@@ -994,6 +1011,12 @@ def build(v3, out):
     mzm = ["Hybrid", "Transformer", "HAR", "GARCH_S"]
     mz_steep = [a for a in ASSETS if MZ.loc[(a, "Hybrid"), "b"] > 1 and MZ.loc[(a, "Hybrid"), "p_b_eq_1"] < 0.05]
     frm = lambda xs: f"from {num(min(xs), 2)} to {num(max(xs), 2)}"
+    eg_me = [MZ.loc[("EURGBP", m_), "mean_error"] for m_ in mzm]
+    gs_me = [MZ.loc[(a, "GARCH_S"), "mean_error"] for a in ASSETS]
+    assert all(x < 0 for x in eg_me) and all(x < 0 for x in gs_me), "sign of the bias statement"
+
+    def dirn(xs):                                   # mean error = target - forecast
+        return "over-predicted" if all(x < 0 for x in xs) else "under-predicted" if all(x > 0 for x in xs) else "missed"
     mz_rej = {m_: [a for a in ASSETS if MZ.loc[(a, m_), "p_wald"] < 0.05] for m_ in mzm}
     D.para(
         f"Forecast bias. Mincer–Zarnowitz regressions of the unclipped target on each forecast (Mincer & Zarnowitz, "
@@ -1003,9 +1026,10 @@ def build(v3, out):
         f"hypothesis of an unbiased forecast (intercept 0, slope 1) was rejected for the hybrid on "
         f"{cnt(mz_rej['Hybrid'])}, for the Transformer on {cnt(mz_rej['Transformer'])}, for HAR on "
         f"{cnt(mz_rej['HAR'])} and for GARCH-S on {cnt(mz_rej['GARCH_S'])} markets. The largest bias was common to all "
-        f"models: on EUR/GBP every forecast under-predicted the realised volatility (mean errors "
-        f"{frm([MZ.loc[('EURGBP', m_), 'mean_error'] for m_ in mzm])}), and the GARCH-type forecasts were biased "
-        f"downwards on every market (GARCH-S {frm([MZ.loc[(a, 'GARCH_S'), 'mean_error'] for a in ASSETS])}). "
+        f"models: on EUR/GBP every forecast {dirn(eg_me)} the realised volatility (mean errors, target minus forecast, "
+        f"{frm(eg_me)}), and the GARCH-S forecasts {dirn(gs_me)} it on every market ({frm(gs_me)}); for GARCH-type "
+        f"forecasts this is consistent with Jensen's inequality, since the logarithm of a variance forecast exceeds the "
+        f"expected log volatility. "
         + (f"Slopes significantly above one for the hybrid on {plist(mz_steep)} indicate forecasts that vary too "
            f"little rather than a shift in level. " if mz_steep else "")
         + "A simple recalibration could therefore improve all models (Table S16).")
@@ -1342,8 +1366,9 @@ def build(v3, out):
         "advantage also becomes a wall-clock advantage.")
 
     # ================================================================ declarations
+    D.h1("Acknowledgments")
+    D.para("This research received no external funding.", "plain")
     D.h1("Declarations")
-    D.para("§Funding.§ This research received no external funding.", "plain")
     D.para("§Competing interests.§ The authors declare no competing interests.", "plain")
     D.para("§Data availability.§ The price data are freely available from HistData.com; the scripts that download "
            "them and build the hourly series are part of the code repository.", "plain")
