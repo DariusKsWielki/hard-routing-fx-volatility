@@ -415,6 +415,8 @@ def build(v3, out):
     D.para("^2^ Department of Probabilistic Methods, Institute of Econometrics, Collegium of Economic Analysis, "
            "SGH Warsaw School of Economics, Warsaw, Poland", "center", size=20)
     D.para("* Corresponding author: darek.kesicki@gmail.com", "center", size=20)
+    D.para("ORCID: Dariusz Kęsicki https://orcid.org/0009-0000-1242-7739; Michał Bernardelli "
+           "https://orcid.org/0000-0002-5504-257X", "center", size=20)
     D.para("Running title: Hard routing for FX volatility", "center", size=20)
 
     # ================================================================ abstract
