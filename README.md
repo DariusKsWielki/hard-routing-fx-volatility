@@ -44,6 +44,7 @@ confirmatory seeds 3–5. The follow-up analyses were written down before they w
 | `make_router_drivers.py` | descriptive analysis of the router decisions |
 | `run_lambda_analysis.py`, `make_figure_lambda.py` | penalty experiment (L1–L3) and its cost–accuracy figure |
 | `run_robust_eval.py` | unclipped-target evaluation, HAR with a monthly component, Mincer–Zarnowitz regressions |
+| `make_zero_returns.py` | share of zero hourly returns (where the constant ε = 10⁻⁶ before logarithms matters) |
 | `make_figures_v2.py` | figures (black-and-white readable) |
 | `paper/build_paper_v6.py` | manuscript, supplement and cover letter from the result files |
 
@@ -84,6 +85,7 @@ for a in GBPUSD EURUSD USDJPY EURGBP; do             # penalty experiment (24-ho
 done
 python run_lambda_analysis.py && python make_figure_lambda.py
 python run_robust_eval.py
+python make_zero_returns.py
 python make_figures_v2.py
 python paper/build_paper_v6.py
 ```

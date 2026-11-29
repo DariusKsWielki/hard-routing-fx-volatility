@@ -199,7 +199,7 @@ def build_supplement(v3, v5_docx, out):
     for a in ASSETS:
         q = V.pd.read_csv(ROOT / C.asset_paths(a)[1] / "extended" / "D_random_router.csv").set_index("target").loc["rv24"]
         rows.append([PAIR[a], num(q.MSE_hybrid), num(q.MSE_random_mean), f"{num(q.MSE_random_q05)}–{num(q.MSE_random_q95)}",
-                     pct(100 * (q.MSE_hybrid / q.MSE_random_mean - 1)), f"{q.p_perm:.3f}",
+                     pct(100 * (q.MSE_hybrid / q.MSE_random_mean - 1)), _p3(q.p_perm),
                      pct(100 * (q.MSE_anti_router / q.MSE_hybrid - 1))])
     SD.table(["Pair", "MSE hybrid", "MSE random (mean)", "Random 5–95%", "Hybrid vs random", "p (permutation)",
               "Anti-router vs hybrid"], rows, [1000, 1200, 1400, 1700, 1300, 1300, 1500], size=16,
@@ -313,6 +313,132 @@ def polish(D):
             ts[-1].text = ts[-1].text.rstrip() + " " + doi
 
 
+def _p3(p):
+    """three decimals, or four when three would print 0.050 (the side of 0.05 must be visible)"""
+    return f"{p:.4f}" if f"{p:.3f}" == "0.050" else f"{p:.3f}"
+
+
+def pv(p):
+    if V.pd.isna(p):
+        return "–"
+    return "< 0.001" if p < 0.001 else _p3(p)
+
+
+def peq(p):
+    return "p < 0.001" if p < 0.001 else f"p = {_p3(p)}"
+
+
+V.pv, V.peq = pv, peq                       # the supplement tables built with build_paper_v5 use the same rule
+
+ABBR = {"Hyb": "hybrid", "T": "Transformer", "M": "Mamba", "Stat": "static hybrid", "Avg": "expert average",
+        "VS": "validation selection", "PTST": "PatchTST", "DLin": "DLinear", "NLin": "NLinear", "G": "GARCH",
+        "EG": "EGARCH", "G-S": "GARCH-S", "EG-S": "EGARCH-S"}
+
+
+def legend(codes):
+    """abbreviations that actually occur in a table, in ABBR order"""
+    used = set(codes)
+    return ", ".join(f"{k}: {v}" for k, v in ABBR.items() if k in used)
+
+
+POLISH2 = [   # author edits of paragraphs kept from earlier versions (applied to the polished text)
+    ("between distant time steps, particularly in the presence of anomalies or sudden structural breaks (Jelassi",
+     "between distant time steps (Jelassi"),
+    ("A notable model architecture is the Mambaformer (Xu et al., 2024), which integrates Mamba blocks to capture long "
+     "range dependencies with Transformer layers to capture short range patterns.",
+     "For time series, Xu et al. (2025) adapt the Mambaformer, which stacks Mamba and attention layers, and propose the "
+     "State Space Transformer (SST), which combines a Mamba expert for long-range patterns with a local-window "
+     "Transformer expert for short-range variations."),
+    ("While these interleaved architectures outperform standalone baselines, they rely on a static integration "
+     "strategy. The computationally expensive attention mechanism is applied uniformly to every input sequence.",
+     "While these hybrid architectures outperform standalone baselines, they apply both components to every input, so "
+     "the computationally expensive attention mechanism is executed for every input sequence."),
+    ("capture long range dependencies in parallel", "capture long-range dependencies in parallel"),
+    ("For an input sequence X", "Consider an input sequence X"),
+    ("is a Key Dimension, which represents the dimensionality of the keys and queries. The index k refers specifically "
+     "to the Key vectors, indicating that the scaling factor is derived from the size of the matching space. Scaling "
+     "Factor", "is the key dimension, the dimensionality of the keys and queries. The scaling factor"),
+    ("forming Induction Heads (Olsson et al., 2022) specialised attention head patterns",
+     "forming induction heads (Olsson et al., 2022), specialised attention-head patterns"),
+    ("In this continuous time formulation", "In this continuous-time formulation"),
+    ("By using a parallel scan algorithm during training and a recurrent inference algorithm during testing, Mamba "
+     "achieves linear complexity O(L).",
+     "Mamba discretises this system with a step size Δ and makes Δ, B and C functions of the current input, so that "
+     "the model decides at each step what to keep in its state; this is the selective mechanism. With a hardware-aware "
+     "parallel scan in training and recurrent computation at inference, Mamba achieves linear complexity O(L) "
+     "(Gu & Dao, 2023)."),
+    ("with a fixed size latent state", "with a fixed-size latent state"),
+    ("the selective scan is written in plain PyTorch, so the model runs on any hardware without custom CUDA kernels.",
+     "the selective scan is written in plain PyTorch as a sequential scan, which keeps the O(L) complexity and runs on "
+     "any hardware without custom CUDA kernels, but does not reach the speed of the optimised kernel."),
+    ("contain both short lived local fluctuations", "contain both short-lived local fluctuations"),
+    ("In short horizon forecasting", "In short-horizon forecasting"),
+    ("complex attention based models", "complex attention-based models"),
+    ("act as a high cost specialist", "act as a high-cost specialist"),
+    ("The key component of architecture is", "The key component of the architecture is"),
+    ("is a nonlinear Multi-Layer Perceptron.", "is a nonlinear multi-layer perceptron."),
+    ("Instead of applying a standard Softmax, the work introduces stochasticity",
+     "Instead of applying a standard Softmax, we introduce stochasticity"),
+    ("learn task conditioned routing", "learn task-conditioned routing"),
+    ("Task aware routing therefore emerges from standard gradient based optimisation of the joint objective, without a "
+     "hand designed rule", "Task-aware routing therefore emerges from standard gradient-based optimisation of the joint "
+     "objective, without a hand-designed rule"),
+    ("homogeneous feed forward experts", "homogeneous feed-forward experts"),
+    ("Static Mamba attention hybrids (Lieber et al., 2024; Xu et al., 2024) and related time series models",
+     "Static Mamba–attention hybrids (Lieber et al., 2024; Xu et al., 2025) and related time-series models"),
+    ("employ a fixed computational path applied uniformly to every input. In contrast, the present architecture "
+     "performs input conditioned selection",
+     "employ a fixed computational path applied uniformly to every input. The closest time-series design, SST (Xu et "
+     "al., 2025), also pairs a Mamba expert with a Transformer expert, but both experts are applied to every input and "
+     "their outputs are combined, so its cost is that of both experts. In contrast, the present architecture performs "
+     "input-conditioned selection"),
+    ("Validation based model selection", "Validation-based model selection"),
+    ("The hard routed hybrid combines", "The hard-routed hybrid combines"),
+    ("(identically zero in the HistData files and therefore uninformative; it was kept so that the pre-specified "
+     "feature set stayed unchanged)", "(identically zero in the HistData files, so this input is constant and carries "
+     "no information; it was retained to keep the pre-specified feature set unchanged)"),
+    ("the trailing 24 hour and 120 hour realised volatility", "the trailing 24-hour and 120-hour realised volatility"),
+    ("so that all inputs are stationary.", "so that the inputs do not depend on the price level."),
+    ("rewards tracking of local, short lived dynamics", "rewards tracking of local, short-lived dynamics"),
+]
+REF_FIX = [   # reference entries (checked: JMLR 23(120); COLM 2024; Crossref 10.1145/3746252.3761394)
+    ("The Journal of Machine Learning Research, 23(1), 5232–5270.", "Journal of Machine Learning Research, 23(120), 1–39."),
+    ("Selective State Spaces. arXiv preprint arXiv:2312.00752.",
+     "Selective State Spaces. In Conference on Language Modeling (COLM 2024). arXiv:2312.00752."),
+]
+XU_OLD = "Xu, X., Liang, Y., Huang, B., Lan, Z., & Shu, K. (2024). Integrating Mamba and Transformer"
+XU_NEW = ("Xu, X., Chen, C., Liang, Y., Huang, B., Bai, G., Zhao, L., & Shu, K. (2025). SST: Multi-scale hybrid "
+          "Mamba-Transformer experts for time series forecasting. In Proceedings of the 34th ACM International "
+          "Conference on Information and Knowledge Management (CIKM '25) (pp. 3655–3665). ACM. "
+          "https://doi.org/10.1145/3746252.3761394")
+
+
+def polish2(D):
+    """author edits: phrases (POLISH2), one paragraph moved to the end of Section 2.2, reference fixes"""
+    paras = list(D.body.iter(qn("w:p")))
+    i_ref = next(i for i, p_ in enumerate(paras) if ptxt(p_).strip() == "References")
+    body, refs = paras[:i_ref], paras[i_ref + 1:]
+    for old, new in POLISH2:
+        hits = [p_ for p_ in body if old in ptxt(p_)]
+        assert len(hits) == 1, (len(hits), old[:60])
+        replace_text(hits[0], old, new)
+    mv = [p_ for p_ in body if ptxt(p_).startswith("The reason the router should learn")]
+    anchor = [p_ for p_ in body if ptxt(p_).startswith("In the presented methodology, the critical property is that "
+                                                         "routing is hard at inference")]
+    assert len(mv) == 1 and len(anchor) == 1
+    anchor[0].addnext(mv[0])                     # lxml moves the element
+    for old, new in REF_FIX:
+        hits = [p_ for p_ in refs if old in ptxt(p_)]
+        assert len(hits) == 1, old
+        replace_text(hits[0], old, new)
+    hit = [p_ for p_ in refs if ptxt(p_).startswith(XU_OLD)]
+    assert len(hit) == 1
+    ts = list(hit[0].iter(qn("w:t")))
+    ts[0].text = XU_NEW
+    for t in ts[1:]:
+        t.text = ""
+
+
 # ----------------------------------------------------------------------------- main text
 def build(v3, out):
     r = R()
@@ -389,6 +515,8 @@ def build(v3, out):
         return "none" if not xs else xs[0] if len(xs) == 1 else ", ".join(xs[:-1]) + " and " + xs[-1]
 
     RG = S.groupby("asset")[["regret_Hybrid_pct", "regret_ValSelect_pct", "regret_AvgMT_pct"]].max()
+    ZR = V.pd.read_csv(C.OUT / "zero_returns.csv").set_index("asset")   # make_zero_returns.py
+    assert (ZR.eps == 1e-6).all()
     RU = V.pd.read_csv(C.OUT / "robust_unclipped.csv")        # run_robust_eval.py
     HM = V.pd.read_csv(C.OUT / "har_monthly.csv")
     MZ = V.pd.read_csv(C.OUT / "mz_regressions.csv").set_index(["asset", "model"])
@@ -483,7 +611,7 @@ def build(v3, out):
     D.para(
         "More recent work combines the two families in dual-expert architectures (Fan et al., 2026), in routed mixtures "
         "of experts aimed at efficient forecasting (Yemets et al., 2027) and in hybrid Mamba–Transformer models for "
-        "commodity prices (Qin et al., 2026). Our question is different: whether a router can choose between a "
+        "carbon prices (Qin et al., 2026). Our question is different: whether a router can choose between a "
         "state-space and an attention expert for a volatility target when the better architecture is not known in "
         "advance, and how such a model compares with the established volatility benchmarks.")
     D.keep(7, [("This work aims to address this problem and propose a dynamic hybrid architecture",
@@ -527,7 +655,7 @@ def build(v3, out):
         "24-hour target: the choice between the architectures, the routing, the comparison with volatility benchmarks, "
         "model confidence sets and Value-at-Risk, robustness checks and the contrast task. Section 5 reports a "
         "pre-specified experiment on the cost–accuracy trade-off controlled by the sparsity penalty, Section 6 gives implementation details, Section 7 discusses the results and their "
-        "limitations, and Section 8 concludes. Supplementary Tables S1–S15 report all pre-specified tests for both "
+        "limitations, and Section 8 concludes. Supplementary Tables S1–S17 report all pre-specified tests for both "
         "targets on the four currency pairs.")
 
     # ================================================================ 2 methodology (kept from v5)
@@ -579,7 +707,7 @@ def build(v3, out):
     D.h2("2.5. Comparators: static hybrid and volatility models")
     D.para(
         "To separate the effect of routing from the effect of combining the two architectures, we add a static hybrid "
-        "in the style of Mambaformer (Xu et al., 2024). It uses the same embedding, the same Mamba layer (pre-layer "
+        "in the style of the Mambaformer, a Mamba layer followed by attention (see Xu et al., 2025). It uses the same embedding, the same Mamba layer (pre-layer "
         "normalisation and a residual connection, but returning all time steps), followed by the same Transformer block "
         "and the same linear head as the experts, with identical hidden size, number of heads, state-space settings, "
         "optimiser and training budget. Both blocks are applied to every input, so its cost is the sum of the two "
@@ -598,7 +726,13 @@ def build(v3, out):
         "simulation (500 paths). We also include ridge regression on the latest feature vector, a logarithmic HAR model "
         "(Corsi, 2009) whose regressors are the logarithms of the current absolute hourly return and of the realised "
         "volatility over the past 24 and 120 hours, estimated by least squares (with a negligible ridge penalty of "
-        "10⁻³ on standardised regressors) on the training period of each window, and three recent deep forecasters: "
+        "10⁻³ on standardised regressors) on the training period of each window. A constant ε = 10⁻⁶ is added before "
+        "every logarithm of an absolute return or a realised volatility, in the HAR regressors, the realised-volatility "
+        "features and the 24-hour target alike, so that an hour with an unchanged close (r = 0) gives log ε instead of "
+        f"log 0; such hours made up {100 * ZR.share_zero_r_test.min():.1f}–{100 * ZR.share_zero_r_test.max():.1f}% of "
+        f"the test hours, depending on the pair"
+        + (", and no 24-hour target window consisted of zero returns only" if (ZR.share_zero_rv24_test == 0).all() else "")
+        + ". We also include three recent deep forecasters: "
         "DLinear, NLinear (Zeng et al., 2023) and PatchTST (Nie et al., 2023). Section 4.5 adds a monthly (528-hour) "
         "component to HAR.")
 
@@ -747,7 +881,7 @@ def build(v3, out):
         f"much less: a random assignment with the same Transformer share was not significantly less accurate on "
         f"{WORDS[n_mkt - len(rr_sig)]} markets"
         + (f"; on {plist(rr_sig)} the permutation p-value was "
-           f"{', '.join(f'{rr[a].p_perm:.3f}' for a in rr_sig)}, at the boundary of significance" if rr_sig else "")
+           f"{', '.join(_p3(rr[a].p_perm) for a in rr_sig)}, at the boundary of significance" if rr_sig else "")
         + " (Table S17)"
         + ". At this horizon the value of the router therefore lies in the allocation it chooses, not in a per-input "
         f"selection.")
@@ -839,17 +973,18 @@ def build(v3, out):
     rows = []
     for a in ASSETS:
         row = [PAIR[a], num(r.mse(a, "rv24", "Hybrid"))]
-        for m_ in ["HAR", "Ridge", "PatchTST", "DLinear"]:
+        for m_ in ["HAR", "Ridge", "PatchTST", "DLinear", "NLinear"]:
             q = hb(a, m_)
             row.append(f"{pct(q.rel_diff_pct, 1)} ({pv(q.p_holm)})")
         for g_ in ["GARCH_S", "EGARCH_S"]:
             row.append(f"{pct(rv.loc[a, f'vs_{g_}_rel_diff_pct'], 1)} ({pv(rv.loc[a, f'vs_{g_}_p_holm'])})")
         rows.append(row)
-    D.table(["Pair", "Hybrid MSE", "vs HAR", "vs ridge", "vs PatchTST", "vs DLinear", "vs GARCH-S", "vs EGARCH-S"], rows,
-            [950, 1000, 1350, 1350, 1350, 1350, 1350, 1350], size=16,
+    D.table(["Pair", "Hybrid MSE", "vs HAR", "vs ridge", "vs PatchTST", "vs DLinear", "vs NLinear", "vs GARCH-S",
+             "vs EGARCH-S"], rows,
+            [900, 950, 1170, 1170, 1170, 1170, 1170, 1170, 1170], size=15,
             note="Note: Relative MSE difference of the hybrid with Holm-adjusted DM p-value (family: all comparisons of "
                  "the hybrid on the target and loss); negative values favour the hybrid. -S: hour-of-day volatility "
-                 f"adjustment. NLinear, plain GARCH/EGARCH and the GBP/USD model-by-model table: {S_GBP}, {S_GARCH}.")
+                 f"adjustment. All models for GBP/USD: {S_GBP}; GARCH and EGARCH without the adjustment: {S_GARCH}.")
     ql = lambda a, c: r.m(a, "rv24", "QLIKE", "Hybrid", c)
     ql_gs = sum(ql(a, "GARCH_S").rel_diff_pct > 0 for a in ASSETS)
     gs_sig = [a for a in ASSETS if ql(a, "GARCH_S").rel_diff_pct > 0 and ql(a, "GARCH_S").p_holm < 0.05]
@@ -909,8 +1044,8 @@ def build(v3, out):
     D.table(["Pair", "MSE", "QLIKE", "VaR 1% (tick)", "VaR 5% (tick)", "Models in the MSE set"], rows,
             [950, 1250, 1250, 1250, 1250, 3400], size=16,
             note="Note: ✓/✗ membership, MCS p-value and set size in brackets (range statistic, stationary bootstrap, "
-                 "1,000 replications). Hyb: hybrid, T: Transformer, M: Mamba, Stat: static hybrid, Avg: expert average, "
-                 f"VS: validation selection, PTST: PatchTST. All losses and both targets: {S_MCS}.")
+                 f"1,000 replications). {legend(SHORT[m_] for a in ASSETS for m_ in members(a, 'rv24|MSE'))}. "
+                 f"All losses and both targets: {S_MCS}.")
     excl = [a for a in ASSETS if not any(inm(a, k_, "Hybrid") for k_ in var_keys)]
     v1 = var24[var24.loss == "VaR24h_1pct|tick"]
     over1 = int((v1.hit_rate > 0.01).sum())
@@ -996,7 +1131,7 @@ def build(v3, out):
         + f". Evaluated against the unclipped target, the relative MSE differences between the hybrid and every other "
         f"model changed by at most {dmax:.2f} percentage points"
         + (", and the rank of the hybrid among the 15 models was unchanged on every market" if rk_same else "")
-        + " (results/robust_unclipped.csv).")
+        + " (result file robust_unclipped.csv in the code repository).")
     worse_txt = "; ".join(f"{PAIR[a]}: {pct(hmq(a, 'Hybrid vs HAR_M').rel_pct)}, {peq(hmq(a, 'Hybrid vs HAR_M').p)}"
                           for a in harm_worse)
     D.para(
@@ -1146,8 +1281,7 @@ def build(v3, out):
                  "Transformer by the single-task hybrids and by the joint (multi-task) hybrid, averaged over windows and "
                  "seeds (Table S9 pools all test hours instead, which gives slightly different shares). FLOP saving at "
                  "L = 48. "
-                 f"MCS set: Hyb hybrid, T Transformer, M Mamba, Stat static hybrid, Avg expert average, VS validation "
-                 f"selection, R ridge, PTST PatchTST, G-S/EG-S GARCH-S/EGARCH-S. "
+                 f"MCS set: {legend(SHORT[m_] for a in ASSETS for m_ in members(a, 'abs|MSE'))}. "
                  f"Full results for the contrast task: {S_HYP}–{S_DRIVERS}, {S_JOINT}–{S_VAR}.")
 
     # ================================================================ 5 cost-accuracy trade-off (lambda; PREREG_lambda.md)
@@ -1261,7 +1395,7 @@ def build(v3, out):
     D.figure(RES / "figures_v2" / "FigL_lambda_frontier.png",
              "Cost–accuracy frontier of the attention-usage penalty for the 24-hour target: FLOP saving relative to "
              "the Transformer against the relative MSE difference to the Transformer, for λ = 0, 0.001, 0.003 and 0.01 "
-             "(filled markers, from left to right) and for the Mamba expert (open markers).",
+             "(filled markers, connected in order of increasing λ) and for the Mamba expert (open markers).",
              note="Note: Confirmatory seeds 3–5; seed-averaged forecasts over the three walk-forward windows; cost at "
                   "L = 48. The dashed line marks the 2% non-inferiority margin of L2.")
     txt = ("The penalty therefore answers the question of why a router that sends almost all inputs to one expert is "
@@ -1400,6 +1534,7 @@ def build(v3, out):
             el.insert(0, V.parse_xml(f'<w:pPr {V.W_NS}>{V.PPR["ref"]}</w:pPr>'))
             D._add(el)
     polish(D)
+    polish2(D)
     D.save(out)
     strip_unused_images(out)
     facts = dict(vs_mamba=vs_mamba, n_win=n_win, us_rv=rng(us_rv), us_ab=rng(us_ab), mcs_rv=mcs_rv, n_mkt=n_mkt,
