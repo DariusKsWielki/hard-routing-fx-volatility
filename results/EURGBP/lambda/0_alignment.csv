@@ -1,0 +1,5 @@
+,0
+"corr(log_ret_col[t], r_t)",1.0
+"corr(log_ret_col[t], r_{t+1})",-0.09266152997027616
+"corr(log_ret_col[t], r_{t-1})",-0.0926615299702755
+autocorr r (lag1),-0.09266152997027481

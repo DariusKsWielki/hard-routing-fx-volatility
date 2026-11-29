@@ -1,0 +1,13 @@
+target,model,MSE_all,trans_usage
+abs,Joint_Mamba,0.5619033257319013,0.0
+abs,Joint_Transformer,0.5650198406942872,1.0
+abs,Joint_Hybrid,0.5657544694819155,0.4345438132683436
+abs,Single_Mamba,0.5645976697675961,
+abs,Single_Transformer,0.5687667123066238,
+abs,Single_Hybrid,0.5637289372664255,
+rv24,Joint_Mamba,0.6333807598732908,0.0
+rv24,Joint_Transformer,0.624557694624781,1.0
+rv24,Joint_Hybrid,0.6332876982564504,0.8083332975705465
+rv24,Single_Mamba,0.6355084723576719,
+rv24,Single_Transformer,0.6213851431808328,
+rv24,Single_Hybrid,0.6191639302711248,

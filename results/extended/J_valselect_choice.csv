@@ -1,0 +1,7 @@
+target,window,ValSelect_choice
+abs,0,Transformer
+abs,1,Mamba
+abs,2,Mamba
+rv24,0,Mamba
+rv24,1,Mamba
+rv24,2,Transformer

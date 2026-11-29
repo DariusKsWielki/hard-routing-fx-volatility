@@ -1,0 +1,8 @@
+results/**
+!results/**/
+!results/**/*.csv
+!results/figures_v2/*.png
+data/*.csv
+__pycache__/
+*.pyc
+.ipynb_checkpoints/

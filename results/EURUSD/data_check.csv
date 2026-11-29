@@ -1,0 +1,3 @@
+asset,file,stage,n_hours,first,last,duplicates,ohlc_inconsistent,gaps_weekend,gaps_intraweek,gaps_intraweek_over_3h,gaps_intraweek_over_24h,missing_hours_intraweek,longest_intraweek_gap_h,longest_intraweek_gap_start,longest_gap_h,nan_cells,abs_return_max,abs_return_max_at,returns_over_2pct,return_kurtosis
+EURUSD,data\eurusd_1h_ohlc.csv,hourly OHLC,149583,2000-05-30 17:00:00,2024-12-31 16:00:00,0,1.0,1312,806,119,69,6674.0,260.0,2001-01-10 23:00:00,260.0,,,,,
+EURUSD,data/eurusd_1h_features.csv,feature file,149532,2000-06-01 19:00:00,2024-12-31 16:00:00,0,,1312,805,120,69,6675.0,260.0,2001-01-10 23:00:00,260.0,0.0,0.022902914593874002,2009-03-18 14:00:00,3.0,14.624657626199419

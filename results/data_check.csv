@@ -1,0 +1,2 @@
+asset,file,stage,n_hours,first,last,duplicates,nan_cells,abs_return_max,abs_return_max_at,returns_over_2pct,return_kurtosis,gaps_weekend,gaps_intraweek,gaps_intraweek_over_3h,gaps_intraweek_over_24h,missing_hours_intraweek,longest_intraweek_gap_h,longest_intraweek_gap_start,longest_gap_h
+GBPUSD,data/gbpusd_1h_features.csv,feature file,149523,2000-06-01 22:00:00,2024-12-31 16:00:00,0,0,0.05877842929068411,2016-06-23 22:00:00,6,56.51788546262197,1310,809,115,69,6656.0,260.0,2001-01-10 23:00:00,260.0
