@@ -13,6 +13,7 @@ Writes ../paper/Mamba_Transformer_Router_v6.docx and ../paper/Mamba_Transformer_
 """
 import argparse
 import copy
+import unicodedata
 import re
 import sys
 import tempfile
@@ -109,6 +110,24 @@ class Doc6(Doc):
         return n
 
 
+def strip_unused_images(path):
+    """After saving: drop image relationships (and so the media files) that the document never references, and
+    compose combining accents in equations (y + U+0302 -> precomposed y with circumflex)."""
+    d = docx.Document(path)
+    used = set()
+    for el in d.element.iter():
+        for k, v in el.attrib.items():
+            if k.startswith("{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"):
+                used.add(v)
+    for rid, rel in list(d.part.rels.items()):
+        if "image" in rel.reltype and rid not in used:
+            d.part.drop_rel(rid)
+    for t in d.element.body.iter(qn("m:t")):
+        if t.text:
+            t.text = unicodedata.normalize("NFC", t.text)
+    d.save(path)
+
+
 def ptxt(el):
     return "".join(t.text or "" for t in el.iter(qn("w:t")))
 
@@ -118,8 +137,7 @@ def build_supplement(v3, v5_docx, out):
     """All tables 3-17 of version 5, copied unchanged (same builder, same CSVs) and renumbered."""
     SD = Doc6(v3, prefix="S")
     SD.para("§Supplementary material§", "center", size=28)
-    SD.para("Choosing the architecture automatically: hard routing between Mamba and Transformer experts for "
-            "24-hour realised volatility forecasting in currency markets", "center")
+    SD.para(TITLE, "center")
     SD.para("This file reports every pre-specified test for both targets (the 24-hour realised volatility, {rv}, and "
             "the next-hour absolute return, {abs}) on all four currency pairs, together with the additional analyses "
             "referred to in the main text. The tables are produced by the same code and from the same result files as "
@@ -160,6 +178,21 @@ def build_supplement(v3, v5_docx, out):
                                                  "Tables 4 and 10 of the main text average the per-window, per-seed "
                                                  "shares, which gives slightly different values.")
             break
+    MZs = V.pd.read_csv(C.OUT / "mz_regressions.csv")
+    SD.caption("Table", "24-hour target: Mincer–Zarnowitz regressions of the unclipped standardised target on each forecast "
+                        "(y = a + b·f).")
+    mzlab = {"Hybrid": "Hybrid", "Transformer": "Transformer", "Mamba": "Mamba", "HAR": "HAR", "GARCH_S": "GARCH-S"}
+    rows = []
+    for a in ASSETS:
+        for m_, l_ in mzlab.items():
+            q = MZs[(MZs.asset == a) & (MZs.model == m_)].iloc[0]
+            rows.append([PAIR[a] if m_ == "Hybrid" else "", l_, f"{num(q.a, 3)} ({q.se_a:.3f})", f"{num(q.b, 3)} ({q.se_b:.3f})",
+                         f"{q.R2:.3f}", num(q.mean_error, 3), pv(q.p_wald)])
+    SD.table(["Pair", "Forecast", "a (s.e.)", "b (s.e.)", "R²", "Mean error", "p (a = 0, b = 1)"], rows,
+             [1000, 1300, 1500, 1500, 900, 1200, 1500], size=16,
+             note="Note: Seed-averaged forecasts over the three walk-forward windows; Newey–West standard errors with 48 "
+                  "lags; Wald test of the joint hypothesis a = 0, b = 1. Mean error: average of target minus forecast, in "
+                  "standard deviations of the training target.")
     SD.figure(RES / "figures_v2" / "FigB_cross_market.png",
               "Relative MSE differences behind H1–H3 and against the static hybrid on the four markets (both targets).",
               note="Note: Negative values mean that the first model of the pair is more accurate.")
@@ -169,6 +202,7 @@ def build_supplement(v3, v5_docx, out):
               note="Note: Hatched dark bars mark effects that are significant after Holm correction and have the same sign "
                    "in all windows.")
     SD.save(out)
+    strip_unused_images(out)
     return SD
 
 
@@ -198,6 +232,11 @@ POLISH = [   # (old, new): phrases of paragraphs kept from earlier versions; eac
     ("2. Methodology: Dynamic Hybrid Architecture via Gating Mechanism",
      "2. Methodology: dynamic hybrid architecture with a gating mechanism"),
     ("2.3. Computational Complexity Analysis", "2.3. Computational complexity analysis"),
+    ("and Section 4.2 tests whether the decisions it makes carry information beyond their frequency.",
+     "and Section 4.2 compares its decisions with random routing at the same frequency."),
+    ("avoiding its shortcomings", "avoiding their shortcomings"),
+    ("logits l = MLP(x).", "logits l = MLP(h_L) from the embedding of the last time step."),
+    ("is the temperature parameter.", "is the temperature parameter; K = 2 is the number of experts."),
     ("preceding 8 years, every 2nd window", "preceding 8 years; training windows with a stride of 2 hours"),
     ("(clip +/-5)", "(clipped at ±5)"),
     ("2.4. Relationship to Existing MoE and Hybrid Approaches",
@@ -208,6 +247,17 @@ BRIT = {"specialized": "specialised", "recognize": "recognise", "optimize": "opt
         "realizes": "realises", "penalizes": "penalises", "minimizes": "minimises", "minimized": "minimised",
         "memorizing": "memorising", "generalizing": "generalising", "characterized": "characterised",
         "Reparameterization": "Reparameterisation", "Recognizing": "Recognising"}
+
+
+NOTATION = [("O(N²)", "O(L²)"), ("O(N)", "O(L)")]      # sequence length is L; N is the SSM state size
+REF_DOI = {
+    "Andersen, T. G., & Bollerslev, T. (1998)": "https://doi.org/10.2307/2527343",
+    "Corsi, F. (2009)": "https://doi.org/10.1093/jjfinec/nbp001",
+    "Diebold, F. X., & Mariano, R. S. (1995)": "https://doi.org/10.1080/07350015.1995.10524599",
+    "Harvey, D., Leybourne, S., & Newbold, P. (1997)": "https://doi.org/10.1016/S0169-2070(96)00719-4",
+    "Newey, W. K., & West, K. D. (1987)": "https://doi.org/10.2307/1913610",
+    "Tay, Y., Dehghani, M., Bahri, D., & Metzler, D. (2022)": "https://doi.org/10.1145/3530811",
+}
 
 
 def polish(D):
@@ -228,6 +278,24 @@ def polish(D):
             if t.text:
                 t.text = pat.sub(lambda m_: BRIT[m_.group(1)], t.text)
                 t.text = re.sub(r"\bFig (\d)", r"Fig. \1", t.text)
+                for a_, b_ in NOTATION:
+                    t.text = t.text.replace(a_, b_)
+    for t in D.body.iter(qn("m:t")):                 # combining accents (y + U+0302) -> precomposed (ŷ)
+        if t.text:
+            t.text = unicodedata.normalize("NFC", t.text)
+    refs, seen = [], False
+    for p_ in D.body.iter(qn("w:p")):
+        if ptxt(p_).strip() == "References":
+            seen = True
+            continue
+        if seen:
+            refs.append(p_)
+    for key, doi in REF_DOI.items():
+        hit = [p_ for p_ in refs if ptxt(p_).startswith(key)]
+        assert len(hit) == 1, key
+        if "doi.org" not in ptxt(hit[0]):
+            ts = list(hit[0].iter(qn("w:t")))
+            ts[-1].text = ts[-1].text.rstrip() + " " + doi
 
 
 # ----------------------------------------------------------------------------- main text
@@ -300,6 +368,7 @@ def build(v3, out):
     jm = JS.drop_duplicates("asset").set_index("asset")
     j1 = int(jm.J1.sum())
     gb = "GBPUSD"
+    ql_gs_a = sum(r.m(a, "rv24", "QLIKE", "Hybrid", "GARCH_S").rel_diff_pct > 0 for a in ASSETS)
     def plist(xs):
         xs = [PAIR[a] for a in xs]
         return "none" if not xs else xs[0] if len(xs) == 1 else ", ".join(xs[:-1]) + " and " + xs[-1]
@@ -338,7 +407,7 @@ def build(v3, out):
     abstract = (
         "Deep sequence models are increasingly used to forecast next-day realised volatility, but which architecture "
         "to deploy is rarely clear in advance. We study a "
-        "hard-routed hybrid whose router, trained with the straight-through Gumbel-Softmax estimator, "
+        "hard-routed hybrid whose router, trained with the Gumbel-Softmax estimator, "
         "executes one of two experts per input: a linear-complexity selective state-space model (Mamba) or a "
         "Transformer. Pre-specified hypotheses were tested on independent seeds on four hourly currency pairs "
         "(GBP/USD, EUR/USD, USD/JPY, EUR/GBP) with 2021–2024 test data. For 24-hour realised "
@@ -349,12 +418,13 @@ def build(v3, out):
         f"outperformed seasonally adjusted GARCH on all four (by {rng(gs, 1)}% in mean squared error) and HAR "
         f"and PatchTST on {cnt(har_s) if len(har_s) == len(pt_s) else f'{cnt(har_s)} and {cnt(pt_s)}'} (by {sig_rng('HAR')}% and "
         f"{sig_rng('PatchTST')}%), and needed {rng(sav_avg)}% fewer floating-point operations than averaging the two "
-        f"experts. A pre-specified penalty on Transformer usage cut operations by {lam_sav}% relative to the "
+        f"experts. Under QLIKE, seasonally adjusted GARCH was nominally better on {WORDS[ql_gs_a]} markets. "
+        f"A pre-specified penalty on Transformer usage cut operations by {lam_sav}% relative to the "
         f"Transformer on {lam_n} markets, preserving non-inferiority. On a contrast task, the next-hour absolute "
         "return, where the experts were "
         f"nearly equally accurate and the hybrid was not among the best models, the same design routed most "
-        f"inputs to Mamba (Transformer share {rng(us_ab)}%), and a single multi-task network reproduced this "
-        f"task-dependent allocation on {'every market' if j1 == n_mkt else f'{j1} markets'}. Hard routing selects "
+        f"inputs to Mamba (Transformer share {rng(us_ab)}%), and a multi-task network reproduced this "
+        f"allocation{'' if j1 == n_mkt else f' on {j1} markets'}. Hard routing selects "
         "the suitable architecture automatically, executing one expert per input.")
     nw = len(re.sub(r"[–—]", " ", abstract).split())
     assert nw <= 250, f"abstract has {nw} words"
@@ -598,11 +668,18 @@ def build(v3, out):
         "24-hour return, σ̂₂₄ = √24·exp(ŷ), and a Gaussian Value-at-Risk for a long position at α = 1% and 5%, evaluated "
         "with the quantile (tick) loss (Giacomini & Komunjer, 2005), by MCS membership, and for calibration with the "
         "Kupiec (1995) test on non-overlapping origins; the 1-hour VaR, which also uses the conditional coverage test of "
-        "Christoffersen (1998), is reported in the supplement. The hypotheses of this analysis (E1–E4) were specified "
-        "for GBP/USD, EUR/USD and EUR/GBP; USD/JPY is reported alongside. Finally, a multi-task experiment trains one "
+        "Christoffersen (1998), is reported in the supplement. The hypotheses of this analysis were: (E1) the hybrid "
+        "belongs to the 90% MSE confidence set (both targets); (E2) it belongs to the tick-loss confidence set of the "
+        "1- and 24-hour VaR at 1% and 5%; (E3) its tick loss is significantly lower than that of GARCH-S (DM test, Holm "
+        "correction over the 12 cases); and (E4) the Kupiec test does not reject its coverage. E1–E4 were specified "
+        "for GBP/USD, EUR/USD and EUR/GBP. These three pairs were chosen after the main confirmatory results of all four "
+        "pairs were known, so USD/JPY is reported with the same tests but outside the hypothesis counts. Finally, a multi-task experiment trains one "
         "network on both tasks, with a constant input channel identifying the task (−1 for {abs}, +1 for {rv}); its "
-        "hypotheses J1–J4 (PREREG_joint.md, written before the confirmatory runs) are "
-        "described in Section 4.6.")
+        "hypotheses (PREREG_joint.md, written before the confirmatory runs) are: (J1) the joint hybrid uses the "
+        "Transformer more for {rv} than for {abs}; (J2) it is non-inferior to the better joint single-architecture "
+        "model (margins 2% and 0.5%); (J3) it is significantly more accurate than the worse one; and (J4) its "
+        "worst-case regret over the two tasks is lower than that of both joint single-architecture models. Results are "
+        "in Section 4.6 and Table S13.")
 
     # ================================================================ 4 results
     D.h1("4. Results")
@@ -641,12 +718,20 @@ def build(v3, out):
 
     # ---- 4.2 routing
     D.h2("4.2. The router finds the better architecture")
+    rr = {a: r.t[a]["D"].set_index("target").loc["rv24"] for a in ASSETS}
+    rr_sig = [a for a in ASSETS if rr[a].p_perm < 0.05]
     D.para(
         f"The router receives no information about which expert is stronger; it is trained only on the forecasting "
         f"loss. On every market it sent almost all {{rv}} inputs to the Transformer ({rng(us_rv, 1)}% on average over "
         f"seeds and windows; Fig 1, right panels), whereas on the contrast task it sent most inputs to Mamba (left "
-        f"panels; Section 4.6). The decision matters: reversing the router's choices raised the {{rv}} MSE on every "
-        f"market (by {rng(anti, 1)}%).")
+        f"panels; Section 4.6). Reversing the router's choices, which for {{rv}} amounts to using Mamba for almost "
+        f"every input, raised the MSE on every market (by {rng(anti, 1)}%). Which inputs go to which expert mattered "
+        f"much less: a random assignment with the same Transformer share was not significantly less accurate on "
+        f"{WORDS[n_mkt - len(rr_sig)]} markets"
+        + (f"; the exception was {plist(rr_sig)} (permutation p = "
+           f"{', '.join(f'{rr[a].p_perm:.3f}' for a in rr_sig)})" if rr_sig else "")
+        + ". At this horizon the value of the router therefore lies in the allocation it chooses, not in a per-input "
+        f"selection.")
     D.figure(RES / "figures_v2" / "FigA_router_usage.png",
              "Seven-day share of inputs routed to the Transformer for the contrast task {abs} (left) and the primary "
              "task {rv} (right) on the four markets, averaged over the confirmatory seeds.",
@@ -685,8 +770,11 @@ def build(v3, out):
         f"{rng(sav_avg)}% less than expert averaging and {rng(sav_st)}% less than the static hybrid. Validation "
         f"selection costs as little as the hybrid, but it deployed the weaker expert in {vs_wrong} of {n_win} windows "
         f"(Table {D.n_tab}). Taking the worse of the two targets for each market, the excess of the hybrid over the "
-        f"better expert was at most {RG.regret_Hybrid_pct.max():.2f}%, against {RG.regret_ValSelect_pct.max():.2f}% for "
-        f"validation selection and {RG.regret_AvgMT_pct.max():.2f}% for expert averaging ({S_REGRET}).")
+        f"better expert was at most {RG.regret_Hybrid_pct.max():.2f}%, smaller than for validation selection "
+        f"({RG.regret_ValSelect_pct.max():.2f}%) but "
+        + ("larger" if RG.regret_Hybrid_pct.max() > RG.regret_AvgMT_pct.max() else "not larger")
+        + f" than for expert averaging ({RG.regret_AvgMT_pct.max():.2f}%), which executes both experts ({S_REGRET}; "
+        f"Fig. S1).")
     D.caption("Table", "24-hour realised volatility: pre-specified tests of the hybrid and comparison with the "
                        "alternatives that avoid the choice (confirmatory seeds 3–5).")
     rows = []
@@ -745,6 +833,8 @@ def build(v3, out):
                  f"adjustment. NLinear, plain GARCH/EGARCH and the GBP/USD model-by-model table: {S_GBP}, {S_GARCH}.")
     ql = lambda a, c: r.m(a, "rv24", "QLIKE", "Hybrid", c)
     ql_gs = sum(ql(a, "GARCH_S").rel_diff_pct > 0 for a in ASSETS)
+    gs_sig = [a for a in ASSETS if ql(a, "GARCH_S").rel_diff_pct > 0 and ql(a, "GARCH_S").p_holm < 0.05]
+    egs_sig = [a for a in ASSETS if ql(a, "EGARCH_S").rel_diff_pct > 0 and ql(a, "EGARCH_S").p_holm < 0.05]
     qlT_worse = [a for a in ASSETS if ql(a, "Transformer").rel_diff_pct > 0 and ql(a, "Transformer").p_holm < 0.05]
     qlT_txt = "; ".join(f"{pct(ql(a, 'Transformer').rel_diff_pct)}, Holm-adjusted {peq(ql(a, 'Transformer').p_holm)}"
                         for a in qlT_worse)
@@ -752,10 +842,11 @@ def build(v3, out):
     D.para(
         f"Under QLIKE, which penalises under-prediction of volatility more heavily than over-prediction, the picture is "
         f"more balanced ({S_LOSS}): GARCH-S had a nominally lower QLIKE than the hybrid on {WORDS[ql_gs]} of the four "
-        f"markets"
-        + (f", significantly only for EGARCH-S on {' and '.join(sorted({PAIR[a] for a in ql_sig}))} "
-           f"({pct(ql('EURUSD', 'EGARCH_S').rel_diff_pct)}, Holm-adjusted {peq(ql('EURUSD', 'EGARCH_S').p_holm)})"
-           if ql_sig else "")
+        f"markets, "
+        + ("none of them significantly" if not gs_sig else f"significantly on {plist(gs_sig)}")
+        + (f"; EGARCH-S was significantly better than the hybrid on {plist(egs_sig)} ("
+           + "; ".join(f"{pct(ql(a, 'EGARCH_S').rel_diff_pct)}, Holm-adjusted {peq(ql(a, 'EGARCH_S').p_holm)}" for a in egs_sig)
+           + ")" if egs_sig else "")
         + f", and the hybrid belonged to the QLIKE confidence set on {WORDS[mcs_ql]} markets (Section 4.4). "
         + (f"Against the Transformer the hybrid was significantly worse under QLIKE on {plist(qlT_worse)} "
            f"({qlT_txt}). "
@@ -767,6 +858,10 @@ def build(v3, out):
     # ---- 4.4 MCS and VaR
     D.h2("4.4. Model confidence sets and Value-at-Risk")
     only_rv = [m_ for m_ in in_all_rv]
+    mcs_odd = [a for a in ASSETS if inm(a, "rv24|MSE", "Mamba") and not inm(a, "rv24|MSE", "Transformer")
+               and rv.loc[a, "H1_rel_diff_M_vs_T_pct"] > 0]
+    EH = ES[ES.hypothesis_asset.astype(bool)]
+    ecount = {k: (int((EH[k] == 1).sum()), int(EH[k].notna().sum())) for k in ["E1", "E2", "E3", "E4"]}
     not_all = {m_: [a for a in ASSETS if not inm(a, "rv24|MSE", m_)] for m_ in ["Transformer", "ValSelect", "StaticHybrid"]}
     D.para(
         f"Pairwise tests show whether the hybrid differs from a given comparator; the model confidence set shows whether "
@@ -779,8 +874,11 @@ def build(v3, out):
         + "".join(f"; {LAB[m_]} entered it on {', '.join(PAIR[a] for a in ASSETS if inm(a, 'rv24|MSE', m_))}"
                   for m_ in ["Ridge", "HAR", "PatchTST", "DLinear", "NLinear"]
                   if any(inm(a, "rv24|MSE", m_) for a in ASSETS))
-        + ". The hybrid thus delivers the accuracy of the best architecture on every market without knowing in advance "
-          "which one it is, and without executing both.")
+        + ". The hybrid thus belonged to the group of best models on every market without knowing in advance which "
+          "architecture is better, and without executing both."
+        + (f" On {plist(mcs_odd)} the set contained Mamba but not the Transformer although the Transformer had the lower "
+           f"MSE; membership depends on the bootstrap distribution of the loss differences, not only on the average loss."
+           if mcs_odd else ""))
     keys = [("rv24|MSE", "MSE"), ("rv24|QLIKE", "QLIKE"), ("VaR24h_1pct|tick", "VaR 1%"), ("VaR24h_5pct|tick", "VaR 5%")]
     D.caption("Table", "24-hour target: membership of the hybrid in the 90% model confidence set (15 models) and the "
                        "composition of the MSE set.")
@@ -810,7 +908,10 @@ def build(v3, out):
         + ("did not differ significantly from that of GARCH-S in any case." if not tsig else
            f"did not differ significantly from that of GARCH-S except "
            + "; ".join(f"on {PAIR[a]} at the {k_.split('|')[0].split('_')[1].replace('pct', '%')} level, where it was "
-                       f"{'lower' if d_ < 0 else 'higher'} ({pct(d_)})" for a, k_, d_ in tsig) + "."))
+                       f"{'lower' if d_ < 0 else 'higher'} ({pct(d_)})" for a, k_, d_ in tsig) + ".")
+        + " Of the pre-specified hypotheses on the three hypothesis pairs, E1 held in "
+        + f"{ecount['E1'][0]} of {ecount['E1'][1]} cases, E2 in {ecount['E2'][0]} of {ecount['E2'][1]}, E3 in "
+        + f"{ecount['E3'][0]} of {ecount['E3'][1]} and E4 in {ecount['E4'][0]} of {ecount['E4'][1]} ({S_MCS}, {S_VAR}).")
     D.caption("Table", "24-hour Value-at-Risk of the hybrid: violation rate, Kupiec test and tick loss relative to GARCH-S.")
     rows = []
     for a in ASSETS:
@@ -861,7 +962,7 @@ def build(v3, out):
              note="Note: Gaps are weekends. Forecasts are shown on the scale of the target; GARCH-S forecasts are clipped "
                   "at the same bound as the target. The realised series is shown after the clipping of the standardised "
                   "target at ±5 standard deviations, which binds for 24 hours at the peak of the mini-budget; "
-                  "Section 4.5 evaluates all models on the unclipped target.")
+                  "the evaluation on the unclipped target is reported below.")
     cs = RU.drop_duplicates("asset").set_index("asset")
     clipped = [a for a in ASSETS if cs.loc[a, "clip_hi"] + cs.loc[a, "clip_lo"] > 0]
     ru_n = RU[RU.model != "Hybrid"]
@@ -907,7 +1008,7 @@ def build(v3, out):
         f"downwards on every market (GARCH-S {frm([MZ.loc[(a, 'GARCH_S'), 'mean_error'] for a in ASSETS])}). "
         + (f"Slopes significantly above one for the hybrid on {plist(mz_steep)} indicate forecasts that vary too "
            f"little rather than a shift in level. " if mz_steep else "")
-        + "A simple recalibration could therefore improve all models (results/mz_regressions.csv).")
+        + "A simple recalibration could therefore improve all models (Table S16).")
     Hh = r.t[gb]["H"]
     hm = lambda rg: Hh[(Hh.target == "rv24") & (Hh.regime == rg) & (Hh.A == "Mamba") & (Hh.B == "Transformer")].iloc[0]
     sess = ["sess_asia_00-07", "sess_london_07-12", "sess_overlap_12-16", "sess_ny_16-21", "sess_late_21-24"]
@@ -921,7 +1022,7 @@ def build(v3, out):
         f"Regimes. Within GBP/USD the Transformer was more accurate in the "
         f"{', '.join(rlab[g] + ' (Mamba ' + pct(hm(g).mean_rel_pct) + ')' for g in t_reg)}"
         f"{' and in every trading session' if t_sess else ''}, whereas Mamba was nominally more accurate in the "
-        f"{', '.join(rlab[g] + ' (' + pct(hm(g).mean_rel_pct, 1) + ')' for g in m_reg)} ({S_REG}); the two stress "
+        f"{', '.join(rlab[g] + ' (' + pct(hm(g).mean_rel_pct, 1) + ')' for g in m_reg)} ({S_REG}, Fig. S2); the two stress "
         f"episodes fall within a single window, and "
         f"{'none of these differences survived' if not m_sig else 'only some of these differences survived'} the Holm "
         f"correction. The regime analysis gives no support for a routing rule based on a volatility threshold; the "
@@ -949,7 +1050,11 @@ def build(v3, out):
         f"({pct(E.loc[('rv24', 'Abl_LinearRouter')].delta_vs_full_pct)}) and lowered the Transformer share to "
         f"{100 * E.loc[('rv24', 'Abl_LinearRouter')].trans_usage:.0f}%; on the other markets the change was "
         f"{', '.join(PAIR[a] + ' ' + pct(el(a).delta_vs_full_pct) for a in ASSETS if a != gb)}. Soft routing at "
-        f"inference, which executes both experts, did not improve accuracy. Because the ablation uses a single seed, it "
+        f"inference, which executes both experts, did not improve accuracy. A fixed temperature of 1.0 gave a lower error "
+        f"than the annealed schedule ({pct(E.loc[('rv24', 'Abl_Tau1.0')].delta_vs_full_pct)}"
+        f"{star(E.loc[('rv24', 'Abl_Tau1.0')].p_vs_full)}), and τ = 0.2 a nominally lower one "
+        f"({pct(E.loc[('rv24', 'Abl_Tau0.2')].delta_vs_full_pct)}); the schedule was fixed before the confirmatory runs "
+        f"and was not changed in the light of this result. Because the ablation uses a single seed, it "
         f"is indicative only ({S_ABL} for both targets).")
     D.caption("Table", "GBP/USD, 24-hour realised volatility: ablation (seed 3, full out-of-sample period).")
     rows = []
@@ -983,9 +1088,11 @@ def build(v3, out):
         f"A single network trained on both tasks at once makes the task dependence explicit. With the task channel as "
         f"the only indication of the task, the joint hybrid sent {rng(100 * jm.trans_usage_rv24)}% of the {{rv}} inputs "
         f"and {rng(100 * jm.trans_usage_abs)}% of the {{abs}} inputs to the Transformer, so the pre-specified hypothesis "
-        f"J1 (higher Transformer usage for {{rv}}) held on {WORDS[j1]} of the {WORDS[n_mkt]} markets. The accuracy "
-        f"hypotheses of the joint model (J2–J4) replicated only in part, and sharing one network did not improve "
-        f"accuracy over the separate models ({S_JOINT}).")
+        f"J1 (higher Transformer usage for {{rv}}) held on {'all four' if j1 == n_mkt else WORDS[j1]} markets. The "
+        f"accuracy hypotheses replicated only in part: J2 held in {int(JS.J2_2pct.sum())} of {len(JS)} market–task cases "
+        f"(0.5% margin: {int(JS.J2_05pct.sum())}), J3 in {int(JS.J3.sum())} of {len(JS)} and J4 on "
+        f"{int(jm.J4.astype(bool).sum())} of {n_mkt} markets, and sharing one network did not improve accuracy over the "
+        f"separate models ({S_JOINT}).")
     D.para(
         f"The contrast task also marks the limits of the approach. On the noisy 1-hour target the within-task switching "
         f"did not pick the ex-post better expert more often than chance (among the inputs sent to the Transformer, the "
@@ -1013,6 +1120,8 @@ def build(v3, out):
                  "Transformer by the single-task hybrids and by the joint (multi-task) hybrid, averaged over windows and "
                  "seeds (Table S9 pools all test hours instead, which gives slightly different shares). FLOP saving at "
                  "L = 48. "
+                 f"MCS set: Hyb hybrid, T Transformer, M Mamba, Stat static hybrid, Avg expert average, VS validation "
+                 f"selection, R ridge, PTST PatchTST, G-S/EG-S GARCH-S/EGARCH-S. "
                  f"Full results for the contrast task: {S_HYP}–{S_DRIVERS}, {S_JOINT}–{S_VAR}.")
 
     # ================================================================ 5 cost-accuracy trade-off (lambda; PREREG_lambda.md)
@@ -1062,7 +1171,7 @@ def build(v3, out):
     for a in ASSETS:
         for _, q in LS[LS.asset == a].sort_values("lam").iterrows():
             pen = q.lam > 0
-            rows.append([PAIR[a] if q.lam == 0 else "", lamf(q.lam), f"{100 * q.trans_usage:.1f}%", f"{q.MFLOP:.2f}",
+            rows.append([PAIR[a] if q.lam == 0 else "", lamf(q.lam), f"{100 * q.trans_usage:.2f}%", f"{q.MFLOP:.2f}",
                          f"{q.saving_vs_Transformer_pct:.1f}% / {q.saving_vs_AvgMT_pct:.1f}%",
                          f"{pct(q.vs_Transformer_rel_pct)} ({pv(q.vs_Transformer_p)})",
                          f"{pv(q.L2_p_holm)} {mk(str(q.L2) == 'True')}" if pen else "–",
@@ -1171,7 +1280,8 @@ def build(v3, out):
         "The results support a simple practical message. For daily-horizon realised volatility from intraday currency "
         "data, an attention-based expert was consistently the better of the two architectures, but this was not visible "
         "on the validation period, and a forecaster who selected the architecture there would often have deployed the "
-        "weaker one. The hard-routed hybrid removed this choice: it found the stronger expert on every market from the "
+        "weaker one. The hard-routed hybrid removed this choice: it settled on the Transformer, the more accurate expert "
+        f"on every market (significantly on {WORDS[h1rv]}), from the "
         "training loss alone, matched its accuracy within the confidence-set sense, and did so at the cost of a single "
         "expert per input. When the task changed to a noisy one-hour target, the same design moved most of its inputs to "
         "the cheaper expert. A plausible reason for the ranking at the 24-hour horizon is that a target aggregated over "
@@ -1179,10 +1289,8 @@ def build(v3, out):
         "retrieve directly; we did not test this mechanism.")
     D.para(
         "Several limitations qualify these conclusions. First, all four series are major currency pairs from one data "
-        "vendor, aggregated with the same procedure. In additional checks on other asset classes we also encountered "
-        "instruments on which the Mamba and Transformer experts were equally accurate on both tasks; there, routing "
-        "offers no accuracy gain, and the hybrid can be marginally less accurate than simpler combinations of the "
-        "experts while retaining its lower computational cost. The results should therefore not be read as a claim "
+        "vendor, aggregated with the same procedure. Where the two experts are equally accurate, as on the contrast "
+        "task, routing offers no accuracy gain. The results should therefore not be read as a claim "
         "that one architecture is generally better for a given task. Second, the differences between the hybrid and its "
         "better expert are small and of the same order as the variation across random seeds (Section 4.5); on EUR/USD "
         "the hybrid narrowly missed the 2% non-inferiority margin. Third, a forecaster who knew in advance that the "
@@ -1266,6 +1374,7 @@ def build(v3, out):
             D._add(el)
     polish(D)
     D.save(out)
+    strip_unused_images(out)
     facts = dict(vs_mamba=vs_mamba, n_win=n_win, us_rv=rng(us_rv), us_ab=rng(us_ab), mcs_rv=mcs_rv, n_mkt=n_mkt,
                  gs=rng(gs, 1), har=sig_rng("HAR"), n_har=cnt(har_s), sav_avg=rng(sav_avg), sav_st=rng(sav_st),
                  j1=j1, mcs_abs=mcs_abs, lam_sav=lam_sav, lam_n=lam_n)

@@ -23,7 +23,7 @@ from mtr import config as C
 from mtr.data import load_data, prepare_window
 from mtr.training import numpy_baselines
 
-TNAME = {"abs": r"$y^{abs}$ (1 h)", "rv24": r"$y^{rv24}$ (24 h)"}
+TNAME = {"abs": r"$y_{abs}$ (1 h)", "rv24": r"$y_{rv24}$ (24 h)"}
 plt.rcParams.update({"font.family": "serif", "font.serif": ["Times New Roman", "DejaVu Serif"],
                      "font.size": 9, "axes.grid": True, "grid.alpha": 0.3, "grid.color": "0.6"})
 
@@ -76,7 +76,7 @@ def fig_cross_market(summary, FIG, dpi):
     comps = [("H1_rel_diff_M_vs_T_pct", "Mamba vs Transformer (H1)", "o", "k"),
              ("H2_rel_diff_vs_better_pct", "Hybrid vs better expert (H2)", "s", "w"),
              ("H3_rel_diff_vs_worse_pct", "Hybrid vs worse expert (H3)", "^", "0.5"),
-             ("vs_Static_rel_diff_pct", "Hybrid vs StaticHybrid", "D", "0.8")]
+             ("vs_Static_rel_diff_pct", "Hybrid vs static hybrid", "D", "0.8")]
     fig, axs = plt.subplots(1, 2, figsize=(9, 3.8), sharey=True)
     assets = list(dict.fromkeys(s.asset))
     for a, target in zip(axs, C.TARGETS):
